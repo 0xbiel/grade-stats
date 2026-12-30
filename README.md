@@ -1,4 +1,4 @@
-# Grade Stats (UPV Grades Parser)
+# Grade Stats
 
 A modern web app to parse, analyze, and share student grades. Paste your grades (from a table, spreadsheet, or plain text), view statistics and charts, and share results with a single link—no server or database required.
 

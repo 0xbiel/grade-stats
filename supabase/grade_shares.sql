@@ -11,9 +11,13 @@ create extension if not exists pgcrypto with schema public;
 create table if not exists public.grade_shares (
   id uuid primary key default gen_random_uuid(),
   payload text not null,                            -- encrypted data: base64url(iv):base64url(ciphertext)
+  summary jsonb,                                    -- public aggregate stats for link previews (no names/grades)
   expires_at timestamptz not null default (now() + interval '7 days'), -- default TTL fallback
   created_at timestamptz not null default now()
 );
+
+-- Migration for existing installs (safe to re-run)
+alter table public.grade_shares add column if not exists summary jsonb;
 
 -- Helpful indexes
 create index if not exists grade_shares_expires_at_idx on public.grade_shares (expires_at);
@@ -23,7 +27,10 @@ create index if not exists grade_shares_created_at_idx on public.grade_shares (c
 alter table public.grade_shares enable row level security;
 
 -- Policies: allow public insert and read of non-expired rows.
--- Adjust roles as needed (e.g., restrict to 'authenticated').
+-- HARDENING (recommended for production): set SUPABASE_SERVICE_ROLE_KEY on the server
+-- and drop these anon policies so only your API routes can read/write the table:
+--   drop policy if exists "Allow insert from anon or authenticated" on public.grade_shares;
+--   drop policy if exists "Allow select non-expired to anon or authenticated" on public.grade_shares;
 
 -- Insert policy
 drop policy if exists "Allow insert from anon or authenticated" on public.grade_shares;

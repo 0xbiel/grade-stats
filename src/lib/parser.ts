@@ -133,11 +133,11 @@ export const parseGrades = (input: string): Grade[] => {
           const studentName = normalizeStudentName(rawStudentName);
 
           // Convert the grade from comma format to dot format for proper parsing
-          let gradeText = cells[1].textContent?.trim() || "0";
+          let gradeText = cells[1].textContent?.trim() || "";
           gradeText = gradeText.replace(",", ".");
-          const grade = parseFloat(gradeText) || 0;
+          const grade = parseFloat(gradeText);
 
-          if (studentName && !isNaN(grade)) {
+          if (studentName && Number.isFinite(grade)) {
             grades.push({ studentName, grade });
           }
         }
@@ -181,11 +181,11 @@ export const parseGrades = (input: string): Grade[] => {
             const studentName = normalizeStudentName(rawStudentName);
 
             // Convert the grade from comma format to dot format for proper parsing
-            let gradeText = parts[1].trim() || "0";
+            let gradeText = parts[1].trim();
             gradeText = gradeText.replace(",", ".");
-            const grade = parseFloat(gradeText) || 0;
+            const grade = parseFloat(gradeText);
 
-            if (studentName && !isNaN(grade)) {
+            if (studentName && Number.isFinite(grade)) {
               grades.push({ studentName, grade });
               parsed = true;
             }

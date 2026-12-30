@@ -1,42 +1,99 @@
 import { NextRequest } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { getSupabase } from "@/lib/supabase";
+import { isValidSummary, type ShareSummary } from "@/lib/summary";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PAYLOAD_RE = /^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$/;
+const MAX_PAYLOAD_LENGTH = 100_000;
+const DEFAULT_TTL = 60 * 60 * 24 * 7;
+const MIN_TTL = 60;
+const MAX_TTL = 60 * 60 * 24 * 30;
+
+function json(body: unknown, status: number, extraHeaders?: Record<string, string>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const { payload, ttlSeconds } = (await req.json()) as {
-      payload?: string;
-      ttlSeconds?: number;
-    };
-    if (!payload || typeof payload !== "string") {
-      return new Response(JSON.stringify({ error: "Missing payload" }), { status: 400 });
+    const supabase = getSupabase();
+    if (!supabase) {
+      return json({ error: "Sharing is not configured on this deployment." }, 503);
     }
 
-    const ttl = Math.min(Math.max(Number(ttlSeconds) || 0, 60), 60 * 60 * 24 * 30) || 60 * 60 * 24 * 7; // default 7d
+    const body = (await req.json().catch(() => null)) as {
+      payload?: unknown;
+      summary?: unknown;
+      ttlSeconds?: unknown;
+    } | null;
+
+    const payload = body?.payload;
+    if (
+      typeof payload !== "string" ||
+      payload.length > MAX_PAYLOAD_LENGTH ||
+      !PAYLOAD_RE.test(payload)
+    ) {
+      return json({ error: "Invalid or missing payload." }, 400);
+    }
+
+    const summary: ShareSummary | null = isValidSummary(body?.summary) ? body.summary : null;
+
+    const rawTtl = Number(body?.ttlSeconds);
+    const ttl =
+      Number.isFinite(rawTtl) && rawTtl > 0
+        ? Math.min(Math.max(Math.floor(rawTtl), MIN_TTL), MAX_TTL)
+        : DEFAULT_TTL;
     const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
 
-    const { data, error } = await supabase
+    let result = await supabase
       .from("grade_shares")
-      .insert({ payload, expires_at: expiresAt })
+      .insert({ payload, expires_at: expiresAt, ...(summary ? { summary } : {}) })
       .select("id")
       .single();
 
-    if (error) {
-      console.error("Supabase insert error", error);
-      return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    // Gracefully support deployments that haven't run the summary column migration yet.
+    if (
+      result.error &&
+      summary &&
+      (result.error.code === "PGRST204" || /summary/i.test(result.error.message))
+    ) {
+      result = await supabase
+        .from("grade_shares")
+        .insert({ payload, expires_at: expiresAt })
+        .select("id")
+        .single();
     }
 
-    return new Response(JSON.stringify({ id: data.id, expiresAt }), { status: 200 });
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Unknown error";
-    return new Response(JSON.stringify({ error: msg }), { status: 500 });
+    if (result.error || !result.data) {
+      console.error("Supabase insert error", result.error);
+      return json({ error: "Could not create share." }, 500);
+    }
+
+    return json({ id: result.data.id, expiresAt }, 200);
+  } catch (error) {
+    console.error("Share POST error", error);
+    return json({ error: "Could not create share." }, 500);
   }
 }
 
 export async function GET(req: NextRequest) {
   try {
+    const supabase = getSupabase();
+    if (!supabase) {
+      return json({ error: "Sharing is not configured on this deployment." }, 503);
+    }
+
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
-    if (!id) return new Response(JSON.stringify({ error: "Missing id" }), { status: 400 });
+    if (!id || !UUID_RE.test(id)) {
+      return json({ error: "Invalid or missing id." }, 400);
+    }
 
     const { data, error } = await supabase
       .from("grade_shares")
@@ -45,18 +102,19 @@ export async function GET(req: NextRequest) {
       .maybeSingle();
 
     if (error) {
-      return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+      console.error("Supabase select error", error);
+      return json({ error: "Could not load share." }, 500);
     }
 
-    if (!data) return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+    if (!data) return json({ error: "Not found." }, 404);
 
     if (data.expires_at && new Date(data.expires_at).getTime() < Date.now()) {
-      return new Response(JSON.stringify({ error: "Expired" }), { status: 410 });
+      return json({ error: "Expired." }, 410);
     }
 
-    return new Response(JSON.stringify({ payload: data.payload, expiresAt: data.expires_at }), { status: 200 });
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Unknown error";
-    return new Response(JSON.stringify({ error: msg }), { status: 500 });
+    return json({ payload: data.payload, expiresAt: data.expires_at }, 200);
+  } catch (error) {
+    console.error("Share GET error", error);
+    return json({ error: "Could not load share." }, 500);
   }
 }

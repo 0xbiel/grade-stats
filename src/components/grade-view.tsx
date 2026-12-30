@@ -10,6 +10,8 @@ import {
 import { Grade } from "@/lib/types";
 import { Card } from "@/components/ui/card";
 import { useState, useEffect, useMemo, useCallback } from "react";
+import type { CSSProperties } from "react";
+import { summarizeShare } from "@/lib/summary";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -190,45 +192,52 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
   const [copied, setCopied] = useState(false);
   const [shareUrl, setShareUrl] = useState<string>("");
   const [isSharing, setIsSharing] = useState(false);
-  const [shareError, setShareError] = useState<string>("");
   const [isLoadingCharts, setIsLoadingCharts] = useState(true);
 
-  // Prepare and upload encrypted share when modal opens or inputs change while modal visible
+  // Prepare a share link when the modal opens or inputs change while it is visible.
+  // A self-contained ?data= link is always ready immediately; if the share backend
+  // is configured we upgrade it to a short ?share=id-key link.
   useEffect(() => {
     const run = async () => {
-      setShareError("");
       if (!showShare) return;
       if (!grades.length) {
         setShareUrl(window.location.href);
         return;
       }
+
+      const data: GradeShareData = {
+        grades,
+        options: { maxPossibleGrade, passThreshold, normalizeGrades },
+      };
+      const json = JSON.stringify(data);
+      const summary = summarizeShare(data);
+
+      const fallbackUrl = `${window.location.origin}${window.location.pathname}?data=${LZString.compressToEncodedURIComponent(json)}`;
+      setShareUrl(fallbackUrl);
+
       try {
         setIsSharing(true);
-        const data: GradeShareData = {
-          grades,
-          options: { maxPossibleGrade, passThreshold, normalizeGrades },
-        };
-        const json = JSON.stringify(data);
         // compress then encrypt
         const compressed = LZString.compressToUint8Array(json);
         const { payload, keyHex } = await encryptBytes(compressed);
-        // store in Supabase via API
         const res = await fetch("/api/share", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ payload, ttlSeconds: 60 * 60 * 24 * 7 }), // 7 days
+          body: JSON.stringify({ payload, summary, ttlSeconds: 60 * 60 * 24 * 7 }), // 7 days
         });
         if (!res.ok) {
-          const e = await res.json().catch(() => ({}));
-          throw new Error(e.error || `Failed to create share (${res.status})`);
+          // Backend unavailable/not configured: keep the working ?data= link.
+          if (res.status !== 503) {
+            const e = await res.json().catch(() => ({}));
+            console.warn("Short share link unavailable:", e.error || res.status);
+          }
+          return;
         }
         const { id } = await res.json();
-        const url = `${window.location.origin}${window.location.pathname}?share=${id}-${keyHex}`;
-        setShareUrl(url);
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : "Failed to create share";
-        setShareError(msg);
-        setShareUrl(window.location.href);
+        // Key goes in the fragment so it is never sent to the server or server logs.
+        setShareUrl(`${window.location.origin}${window.location.pathname}?share=${id}#${keyHex}`);
+      } catch (error) {
+        console.warn("Short share link unavailable, using data link instead:", error);
       } finally {
         setIsSharing(false);
       }
@@ -417,19 +426,49 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
       : <ArrowDown className="h-4 w-4 ml-1" />;
   };
 
+  const tooltipStyle: CSSProperties = {
+    background: 'var(--paper-elevated)',
+    border: '1px solid var(--line-strong)',
+    color: 'var(--foreground)',
+    borderRadius: 0,
+    boxShadow: 'none',
+    fontFamily: 'var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontSize: '12px',
+  };
+
+  const stats = [
+    { label: 'Average', value: avarage.toFixed(2), accent: 'text-[var(--purple)]' },
+    { label: 'Median', value: median.toFixed(2), accent: '' },
+    { label: 'Max Grade', value: maxGrade.toFixed(2), accent: '' },
+    { label: 'Min Grade', value: minGrade.toFixed(2), accent: '' },
+    { label: 'Pass Rate', value: `${passRate.toFixed(2)}%`, accent: 'text-[var(--green-deep)]' },
+    { label: 'Fail Rate', value: `${(100 - passRate).toFixed(2)}%`, accent: 'text-[var(--purple)]' },
+    { label: 'Std. Deviation', value: standardDeviation.toFixed(2), accent: '' },
+    { label: 'Variance', value: (standardDeviation * standardDeviation).toFixed(2), accent: '' },
+    { label: 'Range', value: (maxGrade - minGrade).toFixed(2), accent: '' },
+    { label: 'Students', value: String(displayGrades.length), accent: '' },
+  ];
+
   return (
-    <div className="overflow-x-auto w-full max-w-[90%] lg:max-w-full mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <div className="text-2xl font-bold">
-          Grade Statistics
-          {normalizeGrades && <span className="ml-2 text-sm font-normal text-muted-foreground">(normalized out of 10)</span>}
+    <div className="w-full">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-5">
+        <div>
+          <p className="editorial-kicker">Overview</p>
+          <h2 className="mt-2 text-3xl font-medium leading-none tracking-[-0.045em] sm:text-4xl">
+            Grade Statistics<span className="text-[var(--purple)]">.</span>
+          </h2>
+          {normalizeGrades && (
+            <span className="mt-2 block font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
+              Normalized out of 10
+            </span>
+          )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
-            variant="outline"
+            variant="default"
             size="sm"
             onClick={() => setShowShare(true)}
-            className="flex items-center gap-1"
+            className="flex items-center gap-1.5"
           >
             <Copy className="h-4 w-4" /> Share
           </Button>
@@ -437,27 +476,31 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
             variant="outline"
             size="sm"
             onClick={() => setShowOptions(!showOptions)}
-            className="flex items-center gap-1"
+            className="flex items-center gap-1.5"
           >
             <Settings className="h-4 w-4" />
-            {showOptions ? "Hide Options" : "Show Options"}
+            {showOptions ? "Hide Options" : "Options"}
             {showOptions ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </Button>
         </div>
       </div>
+
       {/* Share Modal */}
       {showShare && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl p-8 w-full max-w-lg relative animate-in fade-in-50 slide-in-from-top-5 border border-gray-200 dark:border-zinc-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="animate-in fade-in-50 slide-in-from-top-5 relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--line-strong)] bg-[var(--paper-elevated)] p-6 shadow-xl shadow-black/10 sm:p-8">
             <button
               aria-label="Close"
               onClick={() => setShowShare(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 dark:hover:text-zinc-200 transition-colors text-xl font-bold"
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] text-[var(--muted)] transition-colors hover:border-[var(--purple)] hover:text-[var(--purple)]"
             >
-              ×
+              <X className="h-4 w-4" />
             </button>
-            <div className="text-2xl font-bold mb-2 text-center">Share Grades</div>
-            <div className="text-base text-muted-foreground mb-4 text-center">
+            <p className="editorial-kicker">Share</p>
+            <div className="mb-2 mt-2 text-2xl font-medium tracking-[-0.04em]">
+              Share Grades<span className="text-[var(--purple)]">.</span>
+            </div>
+            <div className="mb-5 text-sm leading-relaxed text-[var(--muted)]">
               Copy and share this link. Anyone with the link can view these grades and options instantly.
             </div>
             <div className="flex flex-col gap-2 items-center">
@@ -465,75 +508,90 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                 value={shareUrl}
                 readOnly
                 onFocus={e => e.target.select()}
-                className="mb-2 text-sm px-3 py-2 border rounded w-full bg-gray-50 dark:bg-zinc-800 dark:focus:bg-zinc-900 focus:bg-white focus:border-primary"
+                className="mb-1 w-full px-3 py-2 font-mono text-xs"
               />
               {isSharing && (
-                <div className="text-xs text-muted-foreground">Preparing secure link…</div>
-              )}
-              {shareError && (
-                <div className="text-xs text-red-600">{shareError}</div>
+                <div className="editorial-kicker w-full">Creating short link…</div>
               )}
               <Button
                 type="button"
-                variant="secondary"
-                className={`w-full flex items-center justify-center gap-2 mb-2 relative overflow-hidden ${copied ? 'bg-green-500' : ''}`}
-                onClick={() => {
-                  navigator.clipboard.writeText(shareUrl);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1200);
+                variant="default"
+                className="mb-1 w-full"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1200);
+                  } catch {
+                    console.warn("Clipboard copy failed — select the link manually.");
+                  }
                 }}
                 disabled={copied}
               >
-                <span className={`transition-all duration-10 flex items-center gap-1 ${copied ? 'scale-90' : 'scale-100'}`}>
+                <span className="flex items-center gap-1.5">
                   <Copy className={`h-4 w-4 ${copied ? 'hidden' : ''}`} />
-                  <svg className={`mr-1 h-4 w-4 ${copied ? '' : 'hidden'}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                   {copied ? 'Copied!' : 'Copy Link'}
+                  {copied ? 'Copied!' : 'Copy Link'}
                 </span>
               </Button>
             </div>
-            <div className="text-xs text-muted-foreground mt-4 text-center bg-gray-50 dark:bg-zinc-800 rounded p-2">
-              <b>How to share:</b> Send this link to anyone. When they open it, the grades and options will load automatically.<br/>
-              <b>Privacy:</b> Data is compressed, encrypted in your browser, and stored on Supabase. The link only contains an id and the decryption key.<br/>
-              <span className="text-[10px] text-gray-400">Shares expire automatically after 7 days by default.</span>
+            <div className="mt-5 border border-[var(--line)] bg-[var(--surface)] p-3 font-mono text-[11px] leading-relaxed text-[var(--muted)]">
+              <b className="text-foreground">How to share:</b> Send this link to anyone. When they open it, the grades and options will load automatically.<br />
+              <b className="text-foreground">Privacy:</b> Short links are encrypted in your browser; the key stays after the # and is never sent to the server. Fallback links encode the compressed data directly in the URL, so anyone with the link can read it.<br />
+              <span className="text-[10px]">Short links expire automatically after 7 days by default.</span>
             </div>
           </div>
         </div>
       )}
+
       {showOptions && (
-        <Card className="p-4 mb-6 animate-in fade-in-50 slide-in-from-top-5 duration-300 flat-card">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card className="flat-card animate-in fade-in-50 slide-in-from-top-5 mb-8 p-5 duration-300 sm:p-6">
+          <div className="mb-5">
+            <p className="editorial-kicker">Configuration</p>
+            <h3 className="mt-1.5 text-lg font-medium tracking-[-0.03em]">Options</h3>
+          </div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="gradeScale">Maximum Grade Value</Label>
+              <Label htmlFor="gradeScale" className="editorial-kicker">Maximum Grade Value</Label>
               <Input
                 type="number"
                 id="gradeScale"
                 value={maxPossibleGrade}
-                onChange={(e) => setMaxPossibleGrade(Number(e.target.value))}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  if (!Number.isFinite(next)) return;
+                  const clamped = Math.max(1, next);
+                  setMaxPossibleGrade(clamped);
+                  if (passThreshold > clamped) setPassThreshold(clamped);
+                }}
                 min={1}
                 step={1}
-                className="max-w-[120px]"
+                className="max-w-[140px] font-mono"
               />
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs leading-relaxed text-[var(--muted)]">
                 The maximum possible grade (e.g., 10, 100)
               </p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="passGrade">Pass Threshold</Label>
+              <Label htmlFor="passGrade" className="editorial-kicker">Pass Threshold</Label>
               <Input
                 type="number"
                 id="passGrade"
                 value={passThreshold}
-                onChange={(e) => setPassThreshold(Number(e.target.value))}
-                className="max-w-[120px]"
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  if (!Number.isFinite(next)) return;
+                  setPassThreshold(Math.min(Math.max(next, 0), maxPossibleGrade));
+                }}
+                className="max-w-[140px] font-mono"
                 min={0}
                 max={maxPossibleGrade}
                 step={0.1}
               />
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs leading-relaxed text-[var(--muted)]">
                 Grades of {passThreshold} or higher are considered passing
                 {normalizeGrades && maxPossibleGrade !== 10 && (
-                  <span className="block mt-1">
+                  <span className="block mt-1 font-mono text-[11px]">
                     (normalized: {(passThreshold / maxPossibleGrade * 10).toFixed(2)}/10)
                   </span>
                 )}
@@ -541,286 +599,283 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
             </div>
 
             <div className="space-y-2 col-span-1 md:col-span-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="normalizeGrades">Normalize Grades (0-10 scale)</Label>
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="normalizeGrades" className="editorial-kicker">Normalize Grades (0–10 scale)</Label>
                 <Switch
                   id="normalizeGrades"
                   checked={normalizeGrades}
                   onCheckedChange={setNormalizeGrades}
                 />
               </div>
-              <p className="text-sm text-muted-foreground">
-                Convert all grades to a 0-10 scale for easier comparison
+              <p className="text-xs leading-relaxed text-[var(--muted)]">
+                Convert all grades to a 0–10 scale for easier comparison
               </p>
             </div>
           </div>
         </Card>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mb-6">
-        <Card className="p-5 flex flex-col items-center flat-card">
-          <span className="text-lg font-semibold text-muted-foreground">Average</span>
-          <span className="text-3xl font-bold text-foreground mt-1">{avarage.toFixed(2)}</span>
-        </Card>
-        <Card className="p-5 flex flex-col items-center flat-card">
-          <span className="text-lg font-semibold text-muted-foreground">Median</span>
-          <span className="text-3xl font-bold text-foreground mt-1">{median.toFixed(2)}</span>
-        </Card>
-        <Card className="p-5 flex flex-col items-center flat-card">
-          <span className="text-lg font-semibold text-muted-foreground">Max Grade</span>
-          <span className="text-3xl font-bold text-foreground mt-1">{maxGrade.toFixed(2)}</span>
-        </Card>
-        <Card className="p-5 flex flex-col items-center flat-card">
-          <span className="text-lg font-semibold text-muted-foreground">Min Grade</span>
-          <span className="text-3xl font-bold text-foreground mt-1">{minGrade.toFixed(2)}</span>
-        </Card>
-        <Card className="p-5 flex flex-col items-center flat-card">
-          <span className="text-lg font-semibold text-muted-foreground">Pass Rate</span>
-          <span className="text-3xl font-bold text-foreground mt-1">{passRate.toFixed(2)}%</span>
-        </Card>
-        <Card className="p-5 flex flex-col items-center flat-card">
-          <span className="text-lg font-semibold text-muted-foreground">Standard Deviation</span>
-          <span className="text-3xl font-bold text-foreground mt-1">{standardDeviation.toFixed(2)}</span>
-        </Card>
+      {/* Stat grid */}
+      <div className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--line)] md:grid-cols-5">
+        {stats.map(({ label, value, accent }) => (
+          <div key={label} className="flex flex-col gap-1.5 bg-[var(--paper-elevated)] p-3.5 sm:gap-2 sm:p-5">
+            <span className="editorial-kicker">{label}</span>
+            <span className={`text-xl font-medium tracking-[-0.03em] tabular-nums sm:text-3xl ${accent}`}>
+              {value}
+            </span>
+          </div>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-10 gap-8 mb-8">
-        <Card className="p-6 flex flex-col col-span-full md:col-span-7 flat-card">
-          <div className="mb-6 text-xl font-semibold">
-        Grade Distribution
-        {normalizeGrades && maxPossibleGrade !== 10 && <span className="ml-2 text-sm font-normal text-muted-foreground">(normalized out of 10)</span>}
+      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-10">
+        <Card className="flat-card col-span-full p-5 sm:p-6 md:col-span-7">
+          <div className="mb-6">
+            <p className="editorial-kicker">Histogram</p>
+            <h3 className="mt-1.5 text-xl font-medium tracking-[-0.03em]">
+              Grade Distribution<span className="text-[var(--purple)]">.</span>
+            </h3>
+            {normalizeGrades && maxPossibleGrade !== 10 && (
+              <span className="mt-1 block font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
+                Normalized out of 10
+              </span>
+            )}
           </div>
-          <div className="w-full" style={{ height: '350px', minHeight: '200px' }}>
-        {isLoadingCharts ? (
-          <div className="flex h-full w-full items-center justify-center">
-            <div className="animate-pulse flex space-x-4 w-full">
-              <div className="flex-1 space-y-4 py-1">
-                <div className="h-4 bg-muted rounded w-3/4"></div>
-                <div className="space-y-2">
-                  <div className="h-4 bg-muted rounded"></div>
-                  <div className="h-4 bg-muted rounded w-5/6"></div>
-                  <div className="h-4 bg-muted rounded w-4/6"></div>
-                  <div className="h-4 bg-muted rounded w-3/6"></div>
-                  <div className="h-4 bg-muted rounded w-2/6"></div>
+          <div className="h-[260px] w-full sm:h-[350px]">
+            {isLoadingCharts ? (
+              <div className="flex h-full w-full items-center justify-center">
+                <div className="animate-pulse flex space-x-4 w-full">
+                  <div className="flex-1 space-y-4 py-1">
+                    <div className="h-4 bg-muted rounded-md w-3/4"></div>
+                    <div className="space-y-2">
+                      <div className="h-4 bg-muted rounded-md"></div>
+                      <div className="h-4 bg-muted rounded-md w-5/6"></div>
+                      <div className="h-4 bg-muted rounded-md w-4/6"></div>
+                      <div className="h-4 bg-muted rounded-md w-3/6"></div>
+                      <div className="h-4 bg-muted rounded-md w-2/6"></div>
+                    </div>
+                  </div>
+                  <div className="flex-1 space-y-4 py-1">
+                    <div className="h-4 bg-muted rounded-md w-1/2"></div>
+                    <div className="space-y-2">
+                      <div className="h-4 bg-muted rounded-md"></div>
+                      <div className="h-4 bg-muted rounded-md w-5/6"></div>
+                      <div className="h-4 bg-muted rounded-md w-4/6"></div>
+                      <div className="h-4 bg-muted rounded-md w-3/6"></div>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="flex-1 space-y-4 py-1">
-                <div className="h-4 bg-muted rounded w-1/2"></div>
-                <div className="space-y-2">
-                  <div className="h-4 bg-muted rounded"></div>
-                  <div className="h-4 bg-muted rounded w-5/6"></div>
-                  <div className="h-4 bg-muted rounded w-4/6"></div>
-                  <div className="h-4 bg-muted rounded w-3/6"></div>
-                </div>
+            ) : hasValidChartData ? (
+              <div role="img" className="h-full w-full" aria-label={`Grade distribution histogram showing ${displayGrades.length} students across grade ranges`}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={histogramData}
+                    margin={{ top: 5, right: 20, left: 0, bottom: 25 }}
+                    className="chart-enter"
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line-strong)" strokeOpacity={0.5} />
+                    <XAxis
+                      dataKey="range"
+                      tickMargin={10}
+                      minTickGap={8}
+                      axisLine={{ stroke: 'var(--line-strong)' }}
+                      tickLine={{ stroke: 'var(--line-strong)' }}
+                      tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'var(--font-geist-mono), monospace' }}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      stroke="var(--line-strong)"
+                      tickLine={{ stroke: 'var(--line-strong)' }}
+                      tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'var(--font-geist-mono), monospace' }}
+                      label={{
+                        value: 'Number of Students',
+                        angle: -90,
+                        position: 'insideLeft',
+                        style: {
+                          textAnchor: 'middle',
+                          fill: 'var(--muted)',
+                          fontSize: 11,
+                          fontFamily: 'var(--font-geist-mono), monospace',
+                        }
+                      }}
+                    />
+                    <Tooltip
+                      formatter={(value: number) => [`${value} students`, 'Count']}
+                      labelFormatter={(label) => `Grade range: ${label}`}
+                      contentStyle={tooltipStyle}
+                      labelStyle={{ color: 'var(--muted)', marginBottom: 4 }}
+                      itemStyle={{ color: 'var(--foreground)' }}
+                      wrapperStyle={{ outline: 'none' }}
+                      cursor={false}
+                      position={{ y: -10 }}
+                    />
+                    <Bar
+                      dataKey="count"
+                      fill="var(--chart-1)"
+                      fillOpacity={0.9}
+                      name="Count"
+                      radius={[2, 2, 0, 0]}
+                      animationDuration={800}
+                      animationEasing="ease-out"
+                      className="stagger-bar chart-hover"
+                      onMouseEnter={(data, index) => {
+                        const bars = document.querySelectorAll('.recharts-bar-rectangle');
+                        bars.forEach((bar, i) => {
+                          if (i !== index) {
+                            (bar as HTMLElement).style.opacity = '0.45';
+                          }
+                        });
+                      }}
+                      onMouseLeave={() => {
+                        const bars = document.querySelectorAll('.recharts-bar-rectangle');
+                        bars.forEach((bar) => {
+                          (bar as HTMLElement).style.opacity = '1';
+                        });
+                      }}
+                    >
+                      {histogramData.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={entry.isPassing ? 'var(--chart-passed)' : 'var(--chart-failed)'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-            </div>
-          </div>
-        ) : hasValidChartData ? (
-          <div role="img" aria-label={`Grade distribution histogram showing ${displayGrades.length} students across grade ranges`}>
-            <ResponsiveContainer width="100%" height={350}>
-              <BarChart
-                data={histogramData}
-                margin={{ top: 5, right: 20, left: 0, bottom: 25 }}
-                className="chart-enter"
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--muted-foreground)" strokeOpacity={0.3} />
-                <XAxis
-                  dataKey="range"
-                  tickMargin={10}
-                  axisLine={{ stroke: 'var(--muted-foreground)' }}
-                  tick={{ fill: 'var(--muted-foreground)' }}
-                />
-                <YAxis
-                  allowDecimals={false}
-                  stroke="var(--muted-foreground)"
-                  tick={{ fill: 'var(--muted-foreground)' }}
-                  label={{
-                    value: 'Number of Students',
-                    angle: -90,
-                    position: 'insideLeft',
-                    style: { textAnchor: 'middle', fill: 'var(--muted-foreground)' }
-                  }}
-                />
-                <Tooltip
-                  formatter={(value: number) => [`${value} students`, 'Count']}
-                  labelFormatter={(label) => `Grade range: ${label}`}
-                  contentStyle={{
-                    background: 'var(--tooltip-bg)',
-                    backdropFilter: 'var(--tooltip-backdrop)',
-                    border: '1px solid var(--tooltip-border)',
-                    color: 'var(--foreground)',
-                    borderRadius: '8px',
-                    boxShadow: '0 8px 32px oklch(0 0 0 / 0.1)',
-                    fontSize: '14px'
-                  }}
-                  labelStyle={{ color: 'var(--foreground)' }}
-                  itemStyle={{ color: 'var(--foreground)' }}
-                  wrapperStyle={{ outline: 'none' }}
-                  cursor={false}
-                  position={{ y: -10 }}
-                />
-                <Bar
-                  dataKey="count"
-                  fill="var(--chart-1)"
-                  fillOpacity={0.8}
-                  name="Count"
-                  radius={[4, 4, 0, 0]}
-                  animationDuration={800}
-                  animationEasing="ease-out"
-                  className="stagger-bar chart-hover"
-                  onMouseEnter={(data, index) => {
-                    // Add hover effect by changing opacity
-                    const bars = document.querySelectorAll('.recharts-bar-rectangle');
-                    bars.forEach((bar, i) => {
-                      if (i !== index) {
-                        (bar as HTMLElement).style.opacity = '0.6';
-                      }
-                    });
-                  }}
-                  onMouseLeave={() => {
-                    // Reset opacity
-                    const bars = document.querySelectorAll('.recharts-bar-rectangle');
-                    bars.forEach((bar) => {
-                      (bar as HTMLElement).style.opacity = '0.8';
-                    });
-                  }}
-                >
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-            No grade data available to display chart
-          </div>
-        )}
+            ) : (
+              <div className="flex h-full w-full items-center justify-center font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                No grade data available to display chart
+              </div>
+            )}
           </div>
         </Card>
-        <Card className="p-6 col-span-full md:col-span-3 flat-card">
-          <div className="mb-6 text-xl font-semibold text-center">
-        Pass/Fail Distribution
-        {normalizeGrades && maxPossibleGrade !== 10 && <span className="ml-2 text-sm font-normal text-muted-foreground">(normalized out of 10)</span>}
+
+        <Card className="flat-card col-span-full p-5 sm:p-6 md:col-span-3">
+          <div className="mb-6">
+            <p className="editorial-kicker">Pass / Fail</p>
+            <h3 className="mt-1.5 text-xl font-medium tracking-[-0.03em]">
+              Distribution<span className="text-[var(--purple)]">.</span>
+            </h3>
+            {normalizeGrades && maxPossibleGrade !== 10 && (
+              <span className="mt-1 block font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
+                Normalized out of 10
+              </span>
+            )}
           </div>
-          <div className="w-full" style={{ height: '350px', minHeight: '200px' }}>
-        {isLoadingCharts ? (
-          <div className="flex h-full w-full items-center justify-center">
-            <div className="animate-pulse">
-              <div className="w-32 h-32 bg-muted rounded-full"></div>
-              <div className="mt-4 space-y-2">
-                <div className="h-4 bg-muted rounded w-16 mx-auto"></div>
-                <div className="h-3 bg-muted rounded w-12 mx-auto"></div>
+          <div className="h-[260px] w-full sm:h-[350px]">
+            {isLoadingCharts ? (
+              <div className="flex h-full w-full items-center justify-center">
+                <div className="animate-pulse">
+                  <div className="w-32 h-32 bg-muted rounded-md"></div>
+                  <div className="mt-4 space-y-2">
+                    <div className="h-4 bg-muted rounded-md w-16 mx-auto"></div>
+                    <div className="h-3 bg-muted rounded-md w-12 mx-auto"></div>
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : totalStudents > 0 ? (
+              <div role="img" className="h-full w-full" aria-label={`Pass/fail distribution pie chart showing ${passRate.toFixed(0)}% pass rate with ${pieChartData[0]?.value || 0} passed and ${pieChartData[1]?.value || 0} failed students`}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart className="chart-enter">
+                    <Pie
+                      data={pieChartData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={70}
+                      outerRadius={90}
+                      paddingAngle={4}
+                      cornerRadius={2}
+                      fillOpacity={0.9}
+                      stroke="var(--chart-stroke)"
+                      strokeWidth={2}
+                      animationDuration={800}
+                      animationEasing="ease-out"
+                      className="pie-slice-enter chart-hover"
+                      onMouseEnter={(data, index) => {
+                        const sectors = document.querySelectorAll('.recharts-pie-sector');
+                        sectors.forEach((sector, i) => {
+                          if (i !== index) {
+                            (sector as HTMLElement).style.opacity = '0.45';
+                          }
+                        });
+                      }}
+                      onMouseLeave={() => {
+                        const sectors = document.querySelectorAll('.recharts-pie-sector');
+                        sectors.forEach((sector) => {
+                          (sector as HTMLElement).style.opacity = '1';
+                        });
+                      }}
+                    >
+                      {pieChartData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                      <ChartLabel
+                        content={({ viewBox }) => {
+                          if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+                            return (
+                              <g>
+                                <text
+                                  x={viewBox.cx}
+                                  y={viewBox.cy}
+                                  textAnchor="middle"
+                                  dominantBaseline="middle"
+                                >
+                                  <tspan
+                                    x={viewBox.cx}
+                                    y={((viewBox.cy ?? 0) - 10)}
+                                    className="fill-foreground text-3xl font-medium tracking-tight"
+                                  >
+                                    {passRate.toFixed(0)}%
+                                  </tspan>
+                                  <tspan
+                                    x={viewBox.cx}
+                                    y={(viewBox.cy ?? 0) + 15}
+                                    className="fill-muted-foreground font-mono text-[10px] uppercase tracking-[0.11em]"
+                                  >
+                                    Pass Rate
+                                  </tspan>
+                                </text>
+                              </g>
+                            );
+                          }
+                          return null;
+                        }}
+                      />
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: number, name) => [
+                        `${value} students (${((value / totalStudents) * 100).toFixed(2)}%)`,
+                        name
+                      ]}
+                      contentStyle={tooltipStyle}
+                      labelStyle={{ color: 'var(--muted)', marginBottom: 4 }}
+                      itemStyle={{ color: 'var(--foreground)' }}
+                      wrapperStyle={{ outline: 'none' }}
+                      cursor={false}
+                    />
+                    <Legend
+                      wrapperStyle={{
+                        color: 'var(--foreground)',
+                        fontFamily: 'var(--font-geist-mono), monospace',
+                        fontSize: '11px',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.08em',
+                      }}
+                      iconType="circle"
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-full w-full items-center justify-center font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                No grade data available to display chart
+              </div>
+            )}
           </div>
-        ) : totalStudents > 0 ? (
-          <div role="img" aria-label={`Pass/fail distribution pie chart showing ${passRate.toFixed(0)}% pass rate with ${pieChartData[0]?.value || 0} passed and ${pieChartData[1]?.value || 0} failed students`}>
-            <ResponsiveContainer width="100%" height={350}>
-              <PieChart className="chart-enter">
-            <Pie
-              data={pieChartData}
-              dataKey="value"
-              nameKey="name"
-              cx="50%"
-              cy="50%"
-              innerRadius={70} // Increased inner radius for slimmer look
-              outerRadius={90}
-              paddingAngle={4} // Increased padding angle
-              cornerRadius={4} // Rounded corners for donut effect
-              fillOpacity={0.8} // 80% opacity to match bar chart
-              stroke="var(--chart-stroke)" // Theme-aware stroke for better accessibility
-              strokeWidth={3}
-              animationDuration={800}
-              animationEasing="ease-out"
-              className="pie-slice-enter chart-hover"
-              onMouseEnter={(data, index) => {
-                // Add hover effect by changing opacity
-                const sectors = document.querySelectorAll('.recharts-pie-sector');
-                sectors.forEach((sector, i) => {
-                  if (i !== index) {
-                    (sector as HTMLElement).style.opacity = '0.6';
-                  }
-                });
-              }}
-              onMouseLeave={() => {
-                // Reset opacity
-                const sectors = document.querySelectorAll('.recharts-pie-sector');
-                sectors.forEach((sector) => {
-                  (sector as HTMLElement).style.opacity = '1';
-                });
-              }}
-            >
-              {pieChartData.map((entry, index) => (
-                <Cell
-                 key={`cell-${index}`}
-                 fill={entry.fill}
-                   />
-              ))}
-              <ChartLabel
-                content={({ viewBox }) => {
-              if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                return (
-                  <g>
-                <text
-                  x={viewBox.cx}
-                  y={viewBox.cy}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                >
-                  <tspan
-                    x={viewBox.cx}
-                    y={((viewBox.cy ?? 0) - 10)}
-                    className="fill-foreground text-3xl font-bold"
-                  >
-                    {passRate.toFixed(0)}%
-                  </tspan>
-                  <tspan
-                    x={viewBox.cx}
-                    y={(viewBox.cy ?? 0) + 15}
-                    className="fill-muted-foreground text-sm"
-                  >
-                    Pass Rate
-                  </tspan>
-                </text>
-                  </g>
-                )
-              }
-              return null;
-                }}
-              />
-            </Pie>
-            <Tooltip
-              formatter={(value: number, name) => [
-                `${value} students (${((value / totalStudents) * 100).toFixed(2)}%)`,
-                name
-              ]}
-              contentStyle={{
-                background: 'var(--tooltip-bg)',
-                backdropFilter: 'var(--tooltip-backdrop)',
-                border: '1px solid var(--tooltip-border)',
-                color: 'var(--foreground)',
-                borderRadius: '8px',
-                boxShadow: '0 8px 32px oklch(0 0 0 / 0.1)',
-                fontSize: '14px'
-              }}
-              labelStyle={{ color: 'var(--foreground)' }}
-              itemStyle={{ color: 'var(--foreground)' }}
-              wrapperStyle={{ outline: 'none' }}
-              cursor={false}
-            />
-            <Legend
-              wrapperStyle={{ color: 'var(--foreground)' }}
-              iconType="circle"
-            />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-            No grade data available to display chart
-          </div>
-        )}
-          </div>
-          <div className="mt-4 text-sm text-muted-foreground text-center">
+          <div className="mt-4 border-t border-[var(--line)] pt-3 text-center font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
             Pass threshold: {normalizeGrades
               ? `${normalizedPassThreshold.toFixed(2)}/10`
               : `${passThreshold}/${maxPossibleGrade}`}
@@ -828,52 +883,58 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
         </Card>
       </div>
 
-      <div className="mb-4 text-2xl font-bold text-center">Grades Table</div>
-      
-      {/* Search input */}
-      <div className="mb-4 flex items-center gap-2 max-w-2xl">
-        <div className="relative flex-1">
-          <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Search by first name, last name, or full name... (use commas for multiple)"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-8 pr-8"
-          />
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
+        <div>
+          <p className="editorial-kicker">Students</p>
+          <h3 className="mt-2 text-2xl font-medium tracking-[-0.04em] sm:text-3xl">
+            Grades Table<span className="text-[var(--purple)]">.</span>
+          </h3>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-md sm:flex-1">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search by name…"
+              aria-label="Search students by name"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 pr-9"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-[var(--purple)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
           {searchTerm && (
-            <button
-              onClick={() => setSearchTerm('')}
-              className="absolute right-2 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <span className="editorial-kicker whitespace-nowrap">
+              {sortedGrades.length} of {displayGrades.length}
+            </span>
           )}
         </div>
-        {searchTerm && (
-          <span className="text-sm text-muted-foreground">
-            {sortedGrades.length} of {displayGrades.length} students
-          </span>
-        )}
       </div>
-      
-      {/* Search help text */}
+
       {searchTerm && (
-        <div className="mb-3 text-xs text-muted-foreground max-w-2xl">
-          💡 Tip: Use commas to search multiple names (e.g., &quot;John, Maria, Smith&quot;). Search works with first names, last names, and full names.
+        <div className="mb-4 max-w-2xl font-mono text-[11px] leading-relaxed text-muted-foreground">
+          Tip: use commas to search multiple names (e.g., &quot;John, Maria, Smith&quot;). Search works with first names, last names, and full names.
         </div>
       )}
-      
-      <div className="rounded-lg border flat-card">
-        <Table className="w-full">
+
+      <p className="editorial-kicker mb-2 md:hidden">Swipe the table sideways to see all columns →</p>
+      <div className="flat-card overflow-hidden">
+        <Table className="w-full min-w-[560px]">
           <TableHeader>
-            <TableRow className="bg-muted text-muted-foreground">
-              <TableHead className="w-[60px] text-center">#</TableHead>
+            <TableRow className="border-b border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface)]">
+              <TableHead className="h-11 w-[60px] px-4 text-center font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">#</TableHead>
               <TableHead
-                className="cursor-pointer hover:bg-muted/20"
+                className="h-11 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
                 onClick={() => handleSort('studentName')}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center">
                     Student Name
                     {getSortIcon('studentName')}
@@ -883,7 +944,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                       e.stopPropagation();
                       setSortByLastName(!sortByLastName);
                     }}
-                    className="ml-2 text-xs px-2 py-1 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
+                    className="rounded-md border border-[var(--line-strong)] px-2 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:border-[var(--purple)] hover:text-[var(--purple)]"
                     title={`Currently sorting by ${sortByLastName ? 'Last Name' : 'First Name'}`}
                   >
                     {sortByLastName ? 'Last' : 'First'}
@@ -891,7 +952,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                 </div>
               </TableHead>
               <TableHead
-                className="cursor-pointer hover:bg-muted/20"
+                className="h-11 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
                 onClick={() => handleSort('grade')}
               >
                 <div className="flex items-center">
@@ -899,9 +960,13 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                   {getSortIcon('grade')}
                 </div>
               </TableHead>
-              {normalizeGrades && <TableHead>Original Grade</TableHead>}
+              {normalizeGrades && (
+                <TableHead className="h-11 px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+                  Original Grade
+                </TableHead>
+              )}
               <TableHead
-                className="cursor-pointer hover:bg-muted/20"
+                className="h-11 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
                 onClick={() => handleSort('status')}
               >
                 <div className="flex items-center">
@@ -912,33 +977,39 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sortedGrades.map((grade, index) => (
-              <TableRow key={`${grade.studentName}-${index}`}>
-                <TableCell className="text-center font-mono text-muted-foreground">
-                  {index + 1}
-                </TableCell>
-                <TableCell>{getDisplayName(grade.studentName)}</TableCell>
-                <TableCell>{grade.grade.toFixed(2)}</TableCell>
-                {normalizeGrades && (
-                  <TableCell>
-                    {normalizeGrades && 'originalGrade' in grade
-                      ? (grade as NormalizedGrade).originalGrade.toFixed(2)
-                      : grade.grade.toFixed(2)}
+            {sortedGrades.map((grade, index) => {
+              const passed = grade.grade >= normalizedPassThreshold;
+              return (
+                <TableRow key={`${grade.studentName}-${index}`} className="border-b border-[var(--line)] transition-colors hover:bg-[var(--purple-soft)]">
+                  <TableCell className="px-4 py-3 text-center font-mono text-xs text-muted-foreground">
+                    {index + 1}
                   </TableCell>
-                )}
-                <TableCell>
-                  <span className="font-medium text-foreground" style={{ color: grade.grade >= normalizedPassThreshold ? 'var(--chart-passed)' : 'var(--chart-failed)' }}>
-                    {grade.grade >= normalizedPassThreshold ? "Pass" : "Fail"}
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
+                  <TableCell className="px-4 py-3">{getDisplayName(grade.studentName)}</TableCell>
+                  <TableCell className="px-4 py-3 font-mono tabular-nums">{grade.grade.toFixed(2)}</TableCell>
+                  {normalizeGrades && (
+                    <TableCell className="px-4 py-3 font-mono tabular-nums">
+                      {normalizeGrades && 'originalGrade' in grade
+                        ? (grade as NormalizedGrade).originalGrade.toFixed(2)
+                        : grade.grade.toFixed(2)}
+                    </TableCell>
+                  )}
+                  <TableCell className="px-4 py-3">
+                    <span className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] ${passed ? 'pixel-pill-pass' : 'pixel-pill-fail'}`}>
+                      {passed ? "Pass" : "Fail"}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
           <TableFooter>
-            <TableRow>
-              <TableHead colSpan={normalizeGrades ? 5 : 4}>
-                {searchTerm 
-                  ? `Showing ${sortedGrades.length} of ${displayGrades.length} students` 
+            <TableRow className="border-t border-[var(--line-strong)] bg-transparent hover:bg-transparent">
+              <TableHead
+                colSpan={normalizeGrades ? 5 : 4}
+                className="h-11 px-4 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-[var(--muted)]"
+              >
+                {searchTerm
+                  ? `Showing ${sortedGrades.length} of ${displayGrades.length} students`
                   : `Total Students: ${displayGrades.length}`
                 }
               </TableHead>

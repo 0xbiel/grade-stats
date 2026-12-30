@@ -19,11 +19,16 @@ export function ThemeToggle() {
     else setTheme("light");
   };
 
-  const label = current === "light" ? "Light" : "Black";
   const Icon = current === "light" ? Sun : Moon;
 
   return (
-    <Button variant="outline" size="icon" aria-label={`Switch theme (${label})`} onClick={cycle} className="ml-2">
+    <Button
+      variant="outline"
+      size="icon"
+      aria-label={current === "light" ? "Switch to dark mode" : "Switch to light mode"}
+      onClick={cycle}
+      className="h-9 w-9"
+    >
       <Icon className="h-4 w-4" />
     </Button>
   );
