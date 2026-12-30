@@ -45,7 +45,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* Portfolio palette — light */
+/* Portfolio palette - light */
 :root {
   --radius: 0.75rem;
 
@@ -105,7 +105,7 @@
   --chart-height-desktop: 350px;
 }
 
-/* AMOLED / dark theme — matches the portfolio's dark palette */
+/* AMOLED / dark theme - matches the portfolio's dark palette */
 .black,
 .dark {
   --paper: #0a0a0a;

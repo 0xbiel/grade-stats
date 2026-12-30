@@ -36,7 +36,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
             url: image,
             width: 1200,
             height: 630,
-            alt: `${title} — ${description}`,
+            alt: `${title} - ${description}`,
           },
         ],
       },
@@ -50,7 +50,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   }
 
   const title = "Grade Stats";
-  const description = "Parse, analyze and share UPV grades — all in your browser.";
+  const description = "Parse, analyze and share UPV grades - all in your browser.";
 
   return {
     title,

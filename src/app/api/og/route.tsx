@@ -31,9 +31,9 @@ export async function GET(req: NextRequest) {
   const hasData = students > 0;
 
   const stats = [
-    { label: "Students", value: hasData ? String(students) : "—" },
-    { label: "Average", value: hasData ? `${avg.toFixed(2)}/${scale}` : "—", accent: "#a564e3" },
-    { label: "Pass rate", value: hasData ? `${pass.toFixed(0)}%` : "—", accent: "#83d136" },
+    { label: "Students", value: hasData ? String(students) : "-" },
+    { label: "Average", value: hasData ? `${avg.toFixed(2)}/${scale}` : "-", accent: "#a564e3" },
+    { label: "Pass rate", value: hasData ? `${pass.toFixed(0)}%` : "-", accent: "#83d136" },
   ];
 
   return new ImageResponse(

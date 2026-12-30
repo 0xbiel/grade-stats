@@ -102,7 +102,7 @@ export function summarizeShare(data: ShareData): ShareSummary | null {
 export function formatShareSummary(summary: ShareSummary) {
   const studentsLabel = `${summary.students} student${summary.students === 1 ? "" : "s"}`;
   return {
-    title: `Grade Stats — ${studentsLabel} · Avg ${summary.average.toFixed(2)}/${summary.scale}`,
+    title: `Grade Stats - ${studentsLabel} · Avg ${summary.average.toFixed(2)}/${summary.scale}`,
     description: `${summary.passRate.toFixed(0)}% pass rate · Range ${summary.minGrade.toFixed(1)}–${summary.maxGrade.toFixed(1)}/${summary.scale}. Tap to see the full breakdown.`,
   };
 }

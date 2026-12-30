@@ -1,6 +1,6 @@
 # Grade Stats
 
-**Parse, analyze and share UPV grades — entirely in your browser.**
+**Parse, analyze and share UPV grades - entirely in your browser.**
 
 Grade Stats turns a pasted grade table, spreadsheet export or plain-text list into statistics, charts and a shareable link. No account, no spreadsheet, no manual math.
 
@@ -8,11 +8,11 @@ Grade Stats turns a pasted grade table, spreadsheet export or plain-text list in
 
 ## Why Grade Stats?
 
-- **Paste and go** — drop in an HTML table, CSV-style rows, tab-separated text or a plain list.
-- **Instant analysis** — averages, medians, pass rates, standard deviation and more.
-- **Built for sharing** — send a link that opens the same stats, charts and table for anyone.
-- **Private by default** — grades are parsed locally; short share links are encrypted with a key that never leaves your browser.
-- **Looks good everywhere** — dark mode by default, light mode toggle, responsive on phones.
+- **Paste and go** - drop in an HTML table, CSV-style rows, tab-separated text or a plain list.
+- **Instant analysis** - averages, medians, pass rates, standard deviation and more.
+- **Built for sharing** - send a link that opens the same stats, charts and table for anyone.
+- **Private by default** - grades are parsed locally; short share links are encrypted with a key that never leaves your browser.
+- **Looks good everywhere** - dark mode by default, light mode toggle, responsive on phones.
 
 ## Features
 
@@ -142,29 +142,29 @@ Browser                                    Supabase
 1. Grades and options are serialized, compressed with `lz-string`, and encrypted in the browser using AES-GCM with a random key and IV.
 2. Only the ciphertext is uploaded via `/api/share`.
 3. The link is `?share=<id>#<key>`. The fragment (`#<key>`) is never sent in HTTP requests or server logs.
-4. A small aggregate summary (student count, average, pass rate, range) is stored separately for link previews — never names or individual grades.
+4. A small aggregate summary (student count, average, pass rate, range) is stored separately for link previews - never names or individual grades.
 5. When the link is opened, the browser fetches the ciphertext and decrypts it locally.
 6. Short links expire after 7 days by default.
 7. If Supabase isn’t configured or unavailable, the app falls back to `?data=` links. These are compressed but **not encrypted**, so anyone with the link can decode them.
 
 ## Privacy & security
 
-- **Local parsing** — pasted grades never leave the browser unless you create a share link.
-- **Encrypted shares** — AES-GCM 128-bit with random key/IV; key lives only in the URL fragment.
-- **No indexing** — shared links return `noindex, nofollow`.
-- **No referrer leaks** — `Referrer-Policy: no-referrer` on all responses.
-- **Hardened API** — payload format/size validation, UUID validation, 7-day default TTL, `Cache-Control: no-store`, generic error responses.
-- **Security headers** — `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy`.
-- **Minimal local storage** — only the table sort preference is saved in `localStorage`.
-- **Link previews expose only aggregates** — student count, average, pass rate and range; never names or individual grades.
+- **Local parsing** - pasted grades never leave the browser unless you create a share link.
+- **Encrypted shares** - AES-GCM 128-bit with random key/IV; key lives only in the URL fragment.
+- **No indexing** - shared links return `noindex, nofollow`.
+- **No referrer leaks** - `Referrer-Policy: no-referrer` on all responses.
+- **Hardened API** - payload format/size validation, UUID validation, 7-day default TTL, `Cache-Control: no-store`, generic error responses.
+- **Security headers** - `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy`.
+- **Minimal local storage** - only the table sort preference is saved in `localStorage`.
+- **Link previews expose only aggregates** - student count, average, pass rate and range; never names or individual grades.
 
 ## Link previews
 
 Shared links generate server-side Open Graph and Twitter Card metadata:
 
-- **Title** — e.g. `Grade Stats — 6 students · Avg 6.57/10`
-- **Description** — pass rate and grade range
-- **Image** — dynamic 1200×630 PNG from `/api/og` showing students, average and pass rate
+- **Title** - e.g. `Grade Stats - 6 students · Avg 6.57/10`
+- **Description** - pass rate and grade range
+- **Image** - dynamic 1200×630 PNG from `/api/og` showing students, average and pass rate
 
 Works with WhatsApp, iMessage, X and other Open Graph crawlers once deployed to a public URL. Localhost links cannot be previewed externally.
 
@@ -206,7 +206,7 @@ public/
 2. Add the environment variables listed above.
 3. Set `NEXT_PUBLIC_SITE_URL` to your public URL (custom domain if you have one).
 4. Apply the Supabase SQL schema/migration.
-5. Deploy — link previews and short share links will work on the public domain.
+5. Deploy - link previews and short share links will work on the public domain.
 
 ## License
 

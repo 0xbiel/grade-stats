@@ -523,7 +523,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1200);
                   } catch {
-                    console.warn("Clipboard copy failed — select the link manually.");
+                    console.warn("Clipboard copy failed - select the link manually.");
                   }
                 }}
                 disabled={copied}

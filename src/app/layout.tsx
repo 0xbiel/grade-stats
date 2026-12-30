@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   title: "Grade Stats",
-  description: "Parse, analyze and share UPV grades — all in your browser.",
+  description: "Parse, analyze and share UPV grades - all in your browser.",
   referrer: "no-referrer",
 };
 
