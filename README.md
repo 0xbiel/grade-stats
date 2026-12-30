@@ -4,7 +4,7 @@
 
 Grade Stats turns a pasted grade table, spreadsheet export or plain-text list into statistics, charts and a shareable link. No account, no spreadsheet, no manual math.
 
-![Grade Stats dashboard in dark mode](public/screenshot.png)
+![Grade Stats landing page in dark mode](public/screenshot.png)
 
 ## Why Grade Stats?
 
@@ -15,6 +15,8 @@ Grade Stats turns a pasted grade table, spreadsheet export or plain-text list in
 - **Looks good everywhere** — dark mode by default, light mode toggle, responsive on phones.
 
 ## Features
+
+![Grade Stats dashboard with statistics, charts and student table](public/screenshot-dashboard.png)
 
 ### Parsing
 - HTML tables
@@ -194,7 +196,8 @@ src/
 supabase/
 └─ grade_shares.sql          # Database schema, summary column and RLS policies
 public/
-└─ screenshot.png            # README screenshot
+├─ screenshot.png            # Landing page screenshot
+└─ screenshot-dashboard.png  # Dashboard screenshot
 ```
 
 ## Deployment
