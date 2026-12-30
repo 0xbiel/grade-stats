@@ -544,7 +544,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
       )}
 
       {showOptions && (
-        <Card className="flat-card animate-in fade-in-50 slide-in-from-top-5 mb-8 p-5 duration-300 sm:p-6">
+        <Card className="flat-card animate-in fade-in-50 slide-in-from-top-5 mb-8 gap-0 p-5 duration-300 sm:p-6">
           <div className="mb-5">
             <p className="editorial-kicker">Configuration</p>
             <h3 className="mt-1.5 text-lg font-medium tracking-[-0.03em]">Options</h3>
@@ -627,9 +627,9 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
         ))}
       </div>
 
-      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-10">
-        <Card className="flat-card col-span-full p-5 sm:p-6 md:col-span-7">
-          <div className="mb-6">
+      <div className="mb-10 grid grid-cols-1 gap-6 md:grid-cols-10">
+        <Card className="flat-card col-span-full gap-0 p-5 sm:p-6 md:col-span-7">
+          <div className="mb-5 border-b border-[var(--line)] pb-4">
             <p className="editorial-kicker">Histogram</p>
             <h3 className="mt-1.5 text-xl font-medium tracking-[-0.03em]">
               Grade Distribution<span className="text-[var(--purple)]">.</span>
@@ -640,7 +640,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
               </span>
             )}
           </div>
-          <div className="h-[260px] w-full sm:h-[350px]">
+          <div className="min-h-[260px] w-full flex-1 sm:min-h-[320px]">
             {isLoadingCharts ? (
               <div className="flex h-full w-full items-center justify-center">
                 <div className="animate-pulse flex space-x-4 w-full">
@@ -751,8 +751,8 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
           </div>
         </Card>
 
-        <Card className="flat-card col-span-full p-5 sm:p-6 md:col-span-3">
-          <div className="mb-6">
+        <Card className="flat-card col-span-full gap-0 p-5 sm:p-6 md:col-span-3">
+          <div className="mb-5 border-b border-[var(--line)] pb-4">
             <p className="editorial-kicker">Pass / Fail</p>
             <h3 className="mt-1.5 text-xl font-medium tracking-[-0.03em]">
               Distribution<span className="text-[var(--purple)]">.</span>
@@ -763,7 +763,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
               </span>
             )}
           </div>
-          <div className="h-[260px] w-full sm:h-[350px]">
+          <div className="min-h-[260px] w-full flex-1 sm:min-h-[320px]">
             {isLoadingCharts ? (
               <div className="flex h-full w-full items-center justify-center">
                 <div className="animate-pulse">
@@ -875,7 +875,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
               </div>
             )}
           </div>
-          <div className="mt-4 border-t border-[var(--line)] pt-3 text-center font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+          <div className="mt-5 border-t border-[var(--line)] pt-4 text-center font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
             Pass threshold: {normalizeGrades
               ? `${normalizedPassThreshold.toFixed(2)}/10`
               : `${passThreshold}/${maxPossibleGrade}`}
@@ -883,7 +883,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
         </Card>
       </div>
 
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
           <p className="editorial-kicker">Students</p>
           <h3 className="mt-2 text-2xl font-medium tracking-[-0.04em] sm:text-3xl">
@@ -929,9 +929,9 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
         <Table className="w-full min-w-[560px]">
           <TableHeader>
             <TableRow className="border-b border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface)]">
-              <TableHead className="h-11 w-[60px] px-4 text-center font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">#</TableHead>
+              <TableHead className="h-12 w-[60px] px-4 text-center font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">#</TableHead>
               <TableHead
-                className="h-11 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
+                className="h-12 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
                 onClick={() => handleSort('studentName')}
               >
                 <div className="flex items-center justify-between gap-3">
@@ -952,7 +952,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                 </div>
               </TableHead>
               <TableHead
-                className="h-11 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
+                className="h-12 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
                 onClick={() => handleSort('grade')}
               >
                 <div className="flex items-center">
@@ -961,12 +961,12 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
                 </div>
               </TableHead>
               {normalizeGrades && (
-                <TableHead className="h-11 px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+                <TableHead className="h-12 px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
                   Original Grade
                 </TableHead>
               )}
               <TableHead
-                className="h-11 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
+                className="h-12 cursor-pointer select-none px-4 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)] transition-colors hover:text-[var(--purple)]"
                 onClick={() => handleSort('status')}
               >
                 <div className="flex items-center">
@@ -981,19 +981,19 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
               const passed = grade.grade >= normalizedPassThreshold;
               return (
                 <TableRow key={`${grade.studentName}-${index}`} className="border-b border-[var(--line)] transition-colors hover:bg-[var(--purple-soft)]">
-                  <TableCell className="px-4 py-3 text-center font-mono text-xs text-muted-foreground">
+                  <TableCell className="px-4 py-3.5 text-center font-mono text-xs text-muted-foreground">
                     {index + 1}
                   </TableCell>
-                  <TableCell className="px-4 py-3">{getDisplayName(grade.studentName)}</TableCell>
-                  <TableCell className="px-4 py-3 font-mono tabular-nums">{grade.grade.toFixed(2)}</TableCell>
+                  <TableCell className="px-4 py-3.5">{getDisplayName(grade.studentName)}</TableCell>
+                  <TableCell className="px-4 py-3.5 font-mono tabular-nums">{grade.grade.toFixed(2)}</TableCell>
                   {normalizeGrades && (
-                    <TableCell className="px-4 py-3 font-mono tabular-nums">
+                    <TableCell className="px-4 py-3.5 font-mono tabular-nums">
                       {normalizeGrades && 'originalGrade' in grade
                         ? (grade as NormalizedGrade).originalGrade.toFixed(2)
                         : grade.grade.toFixed(2)}
                     </TableCell>
                   )}
-                  <TableCell className="px-4 py-3">
+                  <TableCell className="px-4 py-3.5">
                     <span className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] ${passed ? 'pixel-pill-pass' : 'pixel-pill-fail'}`}>
                       {passed ? "Pass" : "Fail"}
                     </span>
@@ -1006,7 +1006,7 @@ export default function GradeView({ grades, maxPossibleGrade, setMaxPossibleGrad
             <TableRow className="border-t border-[var(--line-strong)] bg-transparent hover:bg-transparent">
               <TableHead
                 colSpan={normalizeGrades ? 5 : 4}
-                className="h-11 px-4 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-[var(--muted)]"
+                className="h-12 px-4 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-[var(--muted)]"
               >
                 {searchTerm
                   ? `Showing ${sortedGrades.length} of ${displayGrades.length} students`
